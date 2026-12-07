@@ -13,3 +13,6 @@ Append only.
 7. Explain on click, not for every group: cost, quota and a clearer demo.
 8. Policy floor on the action for severity 1 or detected injection.
 9. No enforcement of any kind.
+
+## 2026-12-07 - Default model is gemini-3.5-flash-lite
+`gemini-3.8-flash` failed with 503/429 on almost every real call, adding 10+ s per explanation. UI rebuilt as React/Vite/Tailwind (replaces the plan's vanilla JS).

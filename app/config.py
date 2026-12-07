@@ -27,8 +27,8 @@ class Settings:
     brain_provider: str = "openai_compat"
     brain_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     brain_api_key: str = ""
-    brain_model: str = "gemini-3.8-flash"
-    brain_fallback_model: str = "gemini-3.5-flash-lite"
+    brain_model: str = "gemini-3.5-flash-lite"
+    brain_fallback_model: str = "gemini-flash-lite-latest"
     llm_timeout_s: float = 15.0
     llm_force_cache: bool = False
     cache_record: bool = False

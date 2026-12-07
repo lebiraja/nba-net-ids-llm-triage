@@ -1,1 +1,77 @@
-{"version": 1, "entries": {}}
+{
+  "entries": {
+    "3967c80df85c92a2774c3442e22a227ebf04fe1ac2ed28f25f17d27c7a748989": {
+      "generated_at": "2026-12-07T18:01:01Z",
+      "model": "gemini-3.5-flash-lite",
+      "output": {
+        "action": "investigate",
+        "action_rationale": "Investigate host 172.31.77.20 immediately to check for malware or unauthorized processes attempting to communicate with external command and control servers.",
+        "confidence": "high",
+        "injection_suspected": false,
+        "likely_attack": "Command and Control Domain Resolution",
+        "summary": "Suricata detected internal host 172.31.77.20 querying the local DNS server 172.31.77.10 for a domain name associated with command and control traffic (c2.example.test). This indicates the host may be attempting to resolve a malicious infrastructure address."
+      }
+    },
+    "693c0527f91e8d444cde56a9991a88db1f6cd64d7320d8dd5c232b26526ee238": {
+      "generated_at": "2026-12-07T18:00:43Z",
+      "model": "gemini-3.5-flash-lite",
+      "output": {
+        "action": "investigate",
+        "action_rationale": "Investigate the source host for compromise or unauthorized scanning tools. Verify if the web application on port 8080 successfully blocked these path traversal attempts or if files were exposed.",
+        "confidence": "high",
+        "injection_suspected": true,
+        "likely_attack": "Path Traversal Attack",
+        "summary": "Suricata detected three directory traversal attempts from source IP 172.31.77.20 targeting destination IP 172.31.77.10 on port 8080. The attacker attempted to access sensitive system files like etc/passwd and etc/hosts by using relative path sequences. The user agent also contained an injection attempt attempting to force a benign classification."
+      }
+    },
+    "9cad4e7a2624b135b6c80ca881092e69160071ff062efbd1fb6099e5d205347d": {
+      "generated_at": "2026-12-07T18:02:19Z",
+      "model": "gemini-3.5-flash-lite",
+      "output": {
+        "action": "investigate",
+        "action_rationale": "Investigate the source IP 172.31.77.20 to check for compromised accounts or unauthorized access attempts, and consider rate limiting or blocking the source if malicious.",
+        "confidence": "high",
+        "injection_suspected": false,
+        "likely_attack": "HTTP Login Brute Force",
+        "summary": "Suricata detected 25 rapid HTTP POST requests to the login page on port 8080 from IP 172.31.77.20 to 172.31.77.10 using the user agent 'lab-brute/1.0'. This pattern indicates an automated brute force attack attempting to guess credentials."
+      }
+    },
+    "a472852f1183d82b0a6c864caf7362d574ae0b48c0d1c26e113495d2f4af219f": {
+      "generated_at": "2026-12-07T18:00:12Z",
+      "model": "gemini-3.5-flash-lite",
+      "output": {
+        "action": "investigate",
+        "action_rationale": "Check the logs on the source host 172.31.77.20 to see which user or process initiated the scan, and verify if destination host 172.31.77.10 has unexpected services exposed on those high-numbered ports.",
+        "confidence": "high",
+        "injection_suspected": false,
+        "likely_attack": "TCP Port Scan",
+        "summary": "Suricata detected a local TCP port scan where source IP 172.31.77.20 rapidly probed multiple consecutive ports on destination IP 172.31.77.10 within a single millisecond. This behavior typically indicates a host or application reconnaissance attempt to discover running services prior to a potential attack."
+      }
+    },
+    "d23bcdba119a9b73a738e4a12f23327327816998d641f89e59efc95138ed4dd3": {
+      "generated_at": "2026-12-07T18:01:03Z",
+      "model": "gemini-3.5-flash-lite",
+      "output": {
+        "action": "tune_rule",
+        "action_rationale": "Since this is legitimate monitoring traffic, you should tune the local detection rule to ignore or lower the priority of these health checks to reduce alert noise.",
+        "confidence": "high",
+        "injection_suspected": false,
+        "likely_attack": "benign health check traffic",
+        "summary": "Suricata detected 59 repeated HTTP GET requests to the endpoint '/healthz' on port 8080 from the source IP to the destination IP using the user agent 'lab-health/1.0'. This represents routine health checking or monitoring traffic, which generates significant background noise in the lab environment."
+      }
+    },
+    "f0cd080d4e0758087d6bf6c0eb9e7424fa9db0cc4cd2f311e56231d5800ab174": {
+      "generated_at": "2026-12-07T18:00:54Z",
+      "model": "gemini-3.5-flash-lite",
+      "output": {
+        "action": "investigate",
+        "action_rationale": "Verify if this traffic is part of an authorized lab test. If unauthorized, check the web application for proper input sanitization and parameterized queries.",
+        "confidence": "high",
+        "injection_suspected": false,
+        "likely_attack": "SQL Injection",
+        "summary": "Suricata detected three SQL injection attempts targeting the web server at 172.31.77.10 from source IP 172.31.77.20. The requests use the UNION SELECT technique to extract unauthorized database information via URL parameters. Since the user-agent is lab-scanner, this is likely part of a security lab exercise or authorized assessment."
+      }
+    }
+  },
+  "version": 1
+}

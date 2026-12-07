@@ -1,6 +1,6 @@
 # Contracts
 
-Status: Phase 0 contracts implemented (`app/models.py`, `app/db.py`, `app/config.py`, `app/main.py`, and module stubs). Workers build against this file.
+Status: Implemented and verified against contracts in `app/` and `web/` (live Gemini API calls not verified yet without a real key).
 
 ## Input: Suricata EVE JSON
 
@@ -176,9 +176,11 @@ State keys: `eve_offset`, `bad_lines`, `last_ingest`.
 | `GET /health` (in `main.py`) | `{"status":"ok","mode":"live"\|"replay","llm_configured":bool}` |
 | `GET /` | dashboard page |
 | `GET /api/stats` | `{"alerts":int,"groups":int,"reduction_ratio":float,"bad_lines":int,"last_ingest":str\|null,"mode":str}`; ratio = alerts/groups, 0 when no groups |
-| `GET /api/groups` | `{"groups":[Group without alert_ids, plus "explained":bool]}` in rank order |
-| `GET /api/groups/{id}` | `{"group":Group without alert_ids,"alerts":[Alert, max 20],"explanation":Explanation\|null}`; 404 unknown id |
-| `POST /api/groups/{id}/explain?refresh=false` | `Explanation`. Returns the stored one unless `refresh=true` or the stored one is `unavailable`. 404 unknown id; 403 without header `X-Requested-With: triage-ui` |
+| `GET /api/groups` | `{"groups":[GroupSummary]}` (Group without `alert_ids`, plus `"explained":bool`, `"explanation_source":Source\|null`, `"sparkline":list[int]`) in rank order |
+| `GET /api/groups/{id}` | `{"group":GroupView,"alerts":[Alert, max 20],"explanation":Explanation\|null}`; 404 unknown id |
+| `GET /api/groups/{id}/timeline` | `GroupTimelineResponse` (bucketed counts over time); 404 unknown id |
+| `POST /api/groups/{id}/explain?refresh=false` | `Explanation` (evaluates up to 100 sample alerts for the group). Returns the stored one unless `refresh=true` or the stored one is `unavailable`. 404 unknown id; 403 without header `X-Requested-With: triage-ui` |
+| `GET /api/eval` | `EvalResponse` (`labels`, optional `grouping` / `explain` results from `EVAL_DIR`, `limitations`) |
 
 LLM failure is not an HTTP error: the response is 200 with `source: "unavailable"` or `"cached"`.
 
@@ -261,7 +263,7 @@ All response schemas are defined as Pydantic v2 models in `app/models.py`:
 
 ## LLM request
 
-`POST {BRAIN_BASE_URL}chat/completions`, header `Authorization: Bearer {BRAIN_API_KEY}`, body `{"model", "temperature": 0.2, "response_format": {"type":"json_object"}, "messages":[system, user]}`. No `tools`. Read `choices[0].message.content`. Support for `response_format` on both models is unverified until Phase 0.
+`POST {BRAIN_BASE_URL}chat/completions`, header `Authorization: Bearer {BRAIN_API_KEY}`, body `{"model", "temperature": 0.2, "response_format": {"type":"json_object"}, "messages":[system, user]}`. No `tools`. Read `choices[0].message.content`. `response_format` was accepted by `gemini-3.5-flash-lite` in real calls on 2026-12-07.
 
 Order: primary model, primary again, `BRAIN_FALLBACK_MODEL`, cache, `unavailable`. A timeout, non-200, bad JSON or failed validation counts as a failed attempt.
 
@@ -291,8 +293,8 @@ Written only when `CACHE_RECORD=1` and the answer came from a live or fallback m
 | `BRAIN_PROVIDER` | `openai_compat` | only supported value |
 | `BRAIN_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | |
 | `BRAIN_API_KEY` | empty | empty means cache or unavailable |
-| `BRAIN_MODEL` | `gemini-3.8-flash` | returned 503 twice on 2026-12-07 |
-| `BRAIN_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | answered in about 3 s on 2026-12-07 |
+| `BRAIN_MODEL` | `gemini-3.5-flash-lite` | `gemini-3.8-flash` returned 503/429 on 2026-12-07 |
+| `BRAIN_FALLBACK_MODEL` | `gemini-flash-lite-latest` | answered on 2026-12-07 |
 | `GEMINI_PROJECT_NAME`, `GEMINI_PROJECT_NUMBER` | empty | account bookkeeping, not read by code |
 | `LLM_TIMEOUT_S` | `15` | per attempt |
 | `LLM_FORCE_CACHE` | `0` | `1` skips the network (outage rehearsal) |

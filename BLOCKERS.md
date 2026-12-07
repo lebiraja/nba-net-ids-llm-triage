@@ -7,4 +7,3 @@
 | Faculty / lead | date of the visit | 2026-12-07 |
 | A person who knows IDS alerts | review `eval/labels.json` (after Phase 0) before results are quoted | 2026-12-07 |
 
-The API key file exists locally; whether it works for these two models is checked in Phase 0.

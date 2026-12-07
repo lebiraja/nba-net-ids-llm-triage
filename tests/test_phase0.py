@@ -110,7 +110,11 @@ def test_labels_and_cache_files() -> None:
     assert sids == {1000001, 1000002, 1000003, 1000004, 1000005, 1000006}
 
     cache_doc = json.loads(Path("cache/demo_cache.json").read_text(encoding="utf-8"))
-    assert cache_doc == {"version": 1, "entries": {}}
+    assert cache_doc["version"] == 1
+    for entry in cache_doc["entries"].values():
+        assert entry["model"] and entry["generated_at"]
+        assert entry["output"]["summary"] and entry["output"]["action"]
+        assert "dest_ip" not in entry["output"]["summary"]
 
 
 def test_demo_alerts_cover_all_six_sids(demo_alerts) -> None:
