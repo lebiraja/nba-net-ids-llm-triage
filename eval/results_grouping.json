@@ -1,0 +1,45 @@
+{
+  "window_s": 120,
+  "alerts": 145,
+  "groups": 6,
+  "reduction_ratio": 24.17,
+  "per_sid": {
+    "1000001": {
+      "alerts": 50,
+      "groups": 1,
+      "expected_groups": 1,
+      "ok": true
+    },
+    "1000002": {
+      "alerts": 3,
+      "groups": 1,
+      "expected_groups": 1,
+      "ok": true
+    },
+    "1000003": {
+      "alerts": 3,
+      "groups": 1,
+      "expected_groups": 1,
+      "ok": true
+    },
+    "1000004": {
+      "alerts": 25,
+      "groups": 1,
+      "expected_groups": 1,
+      "ok": true
+    },
+    "1000005": {
+      "alerts": 5,
+      "groups": 1,
+      "expected_groups": 1,
+      "ok": true
+    },
+    "1000006": {
+      "alerts": 59,
+      "groups": 1,
+      "expected_groups": 1,
+      "ok": true
+    }
+  },
+  "unlabelled_sids": []
+}

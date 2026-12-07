@@ -1,0 +1,103 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8087:8000"
+    user: "1000:1000"
+    volumes:
+      - eve-logs:/var/log/suricata:ro
+      - app-data:/data
+      - ./cache:/srv/cache
+      - ./eval:/srv/eval
+    env_file:
+      - path: .env
+        required: false
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  victim:
+    image: python:3.12-slim
+    command: ["python", "/lab/victim.py"]
+    volumes:
+      - ./lab:/lab:ro
+    networks:
+      lab:
+        ipv4_address: 172.31.77.10
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request;urllib.request.urlopen('http://localhost:8080/')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 2s
+
+  sensor:
+    image: jasonish/suricata:8.0.8
+    network_mode: "service:victim"
+    depends_on:
+      victim:
+        condition: service_healthy
+    command: ["-i", "eth0", "-S", "/lab/local.rules", "-k", "none"]
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - eve-logs:/var/log/suricata
+      - ./lab:/lab:ro
+    healthcheck:
+      test: ["CMD", "suricatasc", "-c", "uptime"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+  attacker:
+    image: python:3.12-slim
+    profiles: ["traffic"]
+    command: ["python", "/lab/traffic.py", "attack"]
+    volumes:
+      - ./lab:/lab:ro
+    networks:
+      lab:
+        ipv4_address: 172.31.77.20
+
+  client:
+    image: python:3.12-slim
+    profiles: ["traffic"]
+    command: ["python", "/lab/traffic.py", "benign"]
+    volumes:
+      - ./lab:/lab:ro
+    networks:
+      lab:
+        ipv4_address: 172.31.77.30
+
+networks:
+  lab:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.77.0/24
+
+volumes:
+  eve-logs:
+  app-data:

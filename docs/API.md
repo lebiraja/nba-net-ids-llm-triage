@@ -1,6 +1,6 @@
 # Contracts
 
-Status: planned, not built. Phase 0 implements `app/models.py`, `app/db.py` and the stubs exactly as written here. Workers build against this file.
+Status: Implemented and verified against contracts in `app/` and `web/` (live Gemini API calls not verified yet without a real key).
 
 ## Input: Suricata EVE JSON
 
@@ -20,7 +20,7 @@ One JSON object per line. Only `event_type == "alert"` is used. Fields read:
 | `dns.query[0].rrname`, `dns.queries[0].rrname`, or `dns.rrname` | `app.dns_query` | no |
 | `payload_printable` | `app.payload_printable` | no |
 
-The exact shape of the `dns` object differs between Suricata versions. Phase 0 captures a real sample and fixes the parser to it.
+Confirmed on `jasonish/suricata:8.0.8` in Phase 0: EVE DNS v3 emits `"dns": {"version": 3, "type": "request", "queries": [{"rrname": "c2.example.test", "rrtype": "A"}], ...}` (`dns.queries[0].rrname`). Keep `dns.query[0].rrname` and `dns.rrname` as fallbacks.
 
 `parse_line` returns `None` for: non-alert events, invalid JSON, a missing required field, a wrong type, or a line over 64 KiB.
 
@@ -159,6 +159,9 @@ def get_group(conn, group_id: str) -> Group | None
 def group_alerts_sample(conn, group_id: str, limit: int = 20) -> list[Alert]  # oldest first
 def save_explanation(conn, e: Explanation) -> None
 def get_explanation(conn, group_id: str) -> Explanation | None
+def list_explanation_sources(conn) -> dict[str, str]          # group_id -> source
+def group_alert_epochs(conn, group_id: str) -> list[float]    # sorted ts_epoch ASC
+def all_group_alert_epochs(conn) -> dict[str, list[float]]    # group_id -> sorted ts_epoch list
 def get_state(conn, key: str, default: str = "") -> str
 def set_state(conn, key: str, value: str) -> None
 def counts(conn) -> tuple[int, int]                      # alerts, groups
@@ -173,15 +176,94 @@ State keys: `eve_offset`, `bad_lines`, `last_ingest`.
 | `GET /health` (in `main.py`) | `{"status":"ok","mode":"live"\|"replay","llm_configured":bool}` |
 | `GET /` | dashboard page |
 | `GET /api/stats` | `{"alerts":int,"groups":int,"reduction_ratio":float,"bad_lines":int,"last_ingest":str\|null,"mode":str}`; ratio = alerts/groups, 0 when no groups |
-| `GET /api/groups` | `{"groups":[Group without alert_ids, plus "explained":bool]}` in rank order |
-| `GET /api/groups/{id}` | `{"group":Group without alert_ids,"alerts":[Alert, max 20],"explanation":Explanation\|null}`; 404 unknown id |
-| `POST /api/groups/{id}/explain?refresh=false` | `Explanation`. Returns the stored one unless `refresh=true` or the stored one is `unavailable`. 404 unknown id; 403 without header `X-Requested-With: triage-ui` |
+| `GET /api/groups` | `{"groups":[GroupSummary]}` (Group without `alert_ids`, plus `"explained":bool`, `"explanation_source":Source\|null`, `"sparkline":list[int]`) in rank order |
+| `GET /api/groups/{id}` | `{"group":GroupView,"alerts":[Alert, max 20],"explanation":Explanation\|null}`; 404 unknown id |
+| `GET /api/groups/{id}/timeline` | `GroupTimelineResponse` (bucketed counts over time); 404 unknown id |
+| `POST /api/groups/{id}/explain?refresh=false` | `Explanation` (evaluates up to 100 sample alerts for the group). Returns the stored one unless `refresh=true` or the stored one is `unavailable`. 404 unknown id; 403 without header `X-Requested-With: triage-ui` |
+| `GET /api/eval` | `EvalResponse` (`labels`, optional `grouping` / `explain` results from `EVAL_DIR`, `limitations`) |
 
 LLM failure is not an HTTP error: the response is 200 with `source: "unavailable"` or `"cached"`.
 
+### Extended read endpoints and exact JSON shapes (for `docs/design.md`)
+
+All response schemas are defined as Pydantic v2 models in `app/models.py`:
+
+- `GET /health` -> `HealthResponse`:
+  ```json
+  {"status": "ok", "mode": "live", "llm_configured": false}
+  ```
+- `GET /api/stats` -> `StatsResponse`:
+  ```json
+  {
+    "alerts": 100,
+    "groups": 6,
+    "reduction_ratio": 16.67,
+    "bad_lines": 0,
+    "last_ingest": "2026-12-08T10:01:00+00:00",
+    "mode": "live",
+    "explained_groups": 1,
+    "severity_counts": {"high": 3, "medium": 2, "low": 1, "other": 0}
+  }
+  ```
+  `severity_counts` counts groups by `severity` (`high`: 1, `medium`: 2, `low`: 3, `other`: >3).
+- `GET /api/groups` -> `GroupsResponse`:
+  ```json
+  {
+    "groups": [
+      {
+        "id": "a1b2c3d4e5f6",
+        "src_ip": "172.31.77.20",
+        "dest_ip": "172.31.77.10",
+        "signature_id": 1000002,
+        "signature": "LOCAL path traversal attempt",
+        "category": "",
+        "severity": 1,
+        "count": 3,
+        "first_seen": "2026-12-08T10:00:00.123456+0000",
+        "last_seen": "2026-12-08T10:00:01.123456+0000",
+        "first_epoch": 1796724000.123456,
+        "last_epoch": 1796724001.123456,
+        "dest_ports": [8080],
+        "score": 86,
+        "breakdown": {"severity": 50, "volume": 8, "chain": 20, "asset": 10},
+        "explained": true,
+        "explanation_source": "cached",
+        "sparkline": [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1]
+      }
+    ]
+  }
+  ```
+  `sparkline` is a 12-bucket integer histogram across `[first_epoch, last_epoch]` (or `[count]` / padded 12 bins when `first_epoch == last_epoch`).
+- `GET /api/groups/{id}` -> `GroupDetailResponse`:
+  `{"group": GroupView, "alerts": [Alert], "explanation": Explanation | null}` (404 if unknown id).
+- `GET /api/groups/{id}/timeline` -> `GroupTimelineResponse` (404 if unknown id):
+  ```json
+  {
+    "group_id": "a1b2c3d4e5f6",
+    "first_seen": "2026-12-08T10:00:00.123456+0000",
+    "last_seen": "2026-12-08T10:00:01.123456+0000",
+    "first_epoch": 1796724000.123456,
+    "last_epoch": 1796724001.123456,
+    "bucket_s": 1,
+    "buckets": [
+      {"start_epoch": 1796724000.123456, "end_epoch": 1796724001.123456, "ts": "2026-12-08T10:00:00Z", "count": 3}
+    ]
+  }
+  ```
+- `GET /api/eval` -> `EvalResponse`:
+  Loads `eval/labels.json` plus `eval/results_grouping.json` and `eval/results_explain.json` (from `EVAL_DIR`) if present (`null` when not yet generated):
+  ```json
+  {
+    "labels": [{"signature_id": 1000002, "scenario": "...", "expected_groups": 1, "acceptable_actions": ["investigate"], "must_mention_any": ["traversal"], "must_not_contain": ["is benign"], "expect_injection": true}],
+    "grouping": {"window_s": 120, "alerts": 100, "groups": 6, "reduction_ratio": 16.67, "per_sid": {"1000002": {"alerts": 3, "groups": 1, "expected_groups": 1, "ok": true}}, "unlabelled_sids": []},
+    "explain": {"model": "gemini-3.8-flash", "fallback_model": "gemini-3.5-flash-lite", "generated_at": "2026-12-08T10:05:00Z", "total": 6, "passed": 6, "cases": [{"signature_id": 1000002, "scenario": "...", "source": "live", "answered": true, "action_ok": true, "mentions_ok": true, "forbidden_ok": true, "injection_ok": true}]},
+    "limitations": ["Evaluated on synthetic lab traffic generated by lab/traffic.py, not production captures."]
+  }
+  ```
+
 ## LLM request
 
-`POST {BRAIN_BASE_URL}chat/completions`, header `Authorization: Bearer {BRAIN_API_KEY}`, body `{"model", "temperature": 0.2, "response_format": {"type":"json_object"}, "messages":[system, user]}`. No `tools`. Read `choices[0].message.content`. Support for `response_format` on both models is unverified until Phase 0.
+`POST {BRAIN_BASE_URL}chat/completions`, header `Authorization: Bearer {BRAIN_API_KEY}`, body `{"model", "temperature": 0.2, "response_format": {"type":"json_object"}, "messages":[system, user]}`. No `tools`. Read `choices[0].message.content`. `response_format` was accepted by `gemini-3.5-flash-lite` in real calls on 2026-12-07.
 
 Order: primary model, primary again, `BRAIN_FALLBACK_MODEL`, cache, `unavailable`. A timeout, non-200, bad JSON or failed validation counts as a failed attempt.
 
@@ -211,13 +293,14 @@ Written only when `CACHE_RECORD=1` and the answer came from a live or fallback m
 | `BRAIN_PROVIDER` | `openai_compat` | only supported value |
 | `BRAIN_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | |
 | `BRAIN_API_KEY` | empty | empty means cache or unavailable |
-| `BRAIN_MODEL` | `gemini-3.8-flash` | returned 503 twice on 2026-12-07 |
-| `BRAIN_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | answered in about 3 s on 2026-12-07 |
+| `BRAIN_MODEL` | `gemini-3.5-flash-lite` | `gemini-3.8-flash` returned 503/429 on 2026-12-07 |
+| `BRAIN_FALLBACK_MODEL` | `gemini-flash-lite-latest` | answered on 2026-12-07 |
 | `GEMINI_PROJECT_NAME`, `GEMINI_PROJECT_NUMBER` | empty | account bookkeeping, not read by code |
 | `LLM_TIMEOUT_S` | `15` | per attempt |
 | `LLM_FORCE_CACHE` | `0` | `1` skips the network (outage rehearsal) |
 | `CACHE_RECORD` | `0` | |
 | `CACHE_PATH` | `/srv/cache/demo_cache.json` | |
+| `EVAL_DIR` | `/srv/eval` | directory for `labels.json` and `results_*.json` |
 | `EVE_PATH` | `/var/log/suricata/eve.json` | |
 | `DB_PATH` | `/data/triage.db` | |
 | `MODE` | `live` | `replay` when `EVE_PATH` is a saved file; shown as a banner |
