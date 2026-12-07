@@ -1,0 +1,6 @@
+services:
+  app:
+    environment:
+      EVE_PATH: /srv/fixtures/eve_demo.jsonl
+      MODE: replay
+      DB_PATH: /data/replay.db

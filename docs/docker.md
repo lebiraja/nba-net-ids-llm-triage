@@ -1,12 +1,12 @@
 # Docker
 
-Status: planned. Nothing here has been run.
+Status: verified in Phase 0 (`app`, `victim`, `sensor`, `client`, `attacker` ran end-to-end; all 6 rules fired).
 
 ## Services
 
 | Service | Image | Network | Notes |
 |---|---|---|---|
-| `app` | built from `./Dockerfile` (`python:3.12-slim`) | default | port `127.0.0.1:8087:8000`, user `1000:1000`, volumes `eve-logs:/var/log/suricata:ro`, `app-data:/data`, `./cache:/srv/cache`, `./eval:/srv/eval` (so evaluation results persist); env file `.env` |
+| `app` | built from multi-stage `./Dockerfile` (`node:22-alpine` builds `web/`, `python:3.12-slim` runtime) | default | port `127.0.0.1:8087:8000`, user `1000:1000`, volumes `eve-logs:/var/log/suricata:ro`, `app-data:/data`, `./cache:/srv/cache`, `./eval:/srv/eval` (so evaluation results persist); env file `.env` |
 | `victim` | `python:3.12-slim` | `lab` at `172.31.77.10` | `python /lab/victim.py`, `./lab:/lab:ro` |
 | `sensor` | `jasonish/suricata:8.0.8` | `network_mode: "service:victim"` | `-i eth0 -S /lab/local.rules -k none`, caps `NET_ADMIN`, `NET_RAW`, `SYS_NICE`, `PUID=1000`, `PGID=1000`, volumes `eve-logs:/var/log/suricata`, `./lab:/lab:ro` |
 | `attacker` | `python:3.12-slim` | `lab` at `172.31.77.20` | profile `traffic`, `./lab:/lab:ro`, command `python /lab/traffic.py attack` |
@@ -24,7 +24,7 @@ Networks: `lab` has `internal: true` and `ipam` subnet `172.31.77.0/24`.
 |---|---|
 | app | `python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"` |
 | victim | same pattern against `:8080/` (not `/healthz`, which a rule matches) |
-| sensor | `suricatasc -c uptime` (unverified; confirm in Phase 0) |
+| sensor | `suricatasc -c uptime` (verified healthy in Phase 0 on `jasonish/suricata:8.0.8`; `eve.json` created owned by `1000:1000` and readable by `app`) |
 
 `sensor` depends on `victim` healthy. `app` does not depend on the sensor, so it still starts in replay mode.
 
@@ -32,8 +32,9 @@ Networks: `lab` has `internal: true` and `ipam` subnet `172.31.77.0/24`.
 
 | Image | Check on 2026-12-07 |
 |---|---|
-| `jasonish/suricata:8.0.8` | `docker manifest inspect` succeeded |
-| `python:3.12-slim` | present in the laptop's local image cache |
+| `jasonish/suricata:8.0.8` | pulled and verified in Phase 0 |
+| `python:3.12-slim` | present in local image cache |
+| `node:22-alpine` | present in local image cache (multi-stage UI build) |
 
 Pull both before the visit so the demo needs no downloads.
 
